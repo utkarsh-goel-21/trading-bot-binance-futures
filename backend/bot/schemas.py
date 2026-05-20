@@ -20,6 +20,7 @@ class BinanceOrderType(str, Enum):
     MARKET = "MARKET"
     LIMIT = "LIMIT"
     STOP = "STOP"
+    TAKE_PROFIT = "TAKE_PROFIT"
 
 
 class AlgoType(str, Enum):
@@ -37,9 +38,42 @@ class WorkingType(str, Enum):
     CONTRACT_PRICE = "CONTRACT_PRICE"
 
 
+def normalize_futures_symbol(value: str) -> str:
+    value = value.strip().upper()
+
+    if not value:
+        raise ValueError("Symbol is required.")
+
+    if "/" in value or "-" in value or " " in value:
+        raise ValueError("Symbol must use Binance format like BTCUSDT, not BTC/USDT.")
+
+    if not value.endswith("USDT"):
+        raise ValueError("Only USDT-M futures symbols are supported, for example BTCUSDT.")
+
+    if len(value) < 6 or len(value) > 20:
+        raise ValueError("Symbol length looks invalid.")
+
+    return value
+
+
+def parse_positive_decimal_value(value: Any) -> Decimal | None:
+    if value is None or value == "":
+        return None
+
+    try:
+        decimal_value = Decimal(str(value))
+    except Exception as exc:
+        raise ValueError("Value must be a valid number.") from exc
+
+    if decimal_value <= 0:
+        raise ValueError("Value must be greater than zero.")
+
+    return decimal_value
+
+
 class OrderRequest(BaseModel):
     """
-    User-facing order request.
+    User-facing single order request.
 
     STOP_LIMIT is our app-level name.
     It maps to Binance conditional algo order:
@@ -62,37 +96,12 @@ class OrderRequest(BaseModel):
     @field_validator("symbol")
     @classmethod
     def normalize_symbol(cls, value: str) -> str:
-        value = value.strip().upper()
-
-        if not value:
-            raise ValueError("Symbol is required.")
-
-        if "/" in value or "-" in value or " " in value:
-            raise ValueError("Symbol must use Binance format like BTCUSDT, not BTC/USDT.")
-
-        if not value.endswith("USDT"):
-            raise ValueError("Only USDT-M futures symbols are supported, for example BTCUSDT.")
-
-        if len(value) < 6 or len(value) > 20:
-            raise ValueError("Symbol length looks invalid.")
-
-        return value
+        return normalize_futures_symbol(value)
 
     @field_validator("quantity", "price", "stop_price", mode="before")
     @classmethod
     def parse_decimal(cls, value: Any) -> Decimal | None:
-        if value is None or value == "":
-            return None
-
-        try:
-            decimal_value = Decimal(str(value))
-        except Exception as exc:
-            raise ValueError("Value must be a valid number.") from exc
-
-        if decimal_value <= 0:
-            raise ValueError("Value must be greater than zero.")
-
-        return decimal_value
+        return parse_positive_decimal_value(value)
 
     @field_validator("client_order_id")
     @classmethod
@@ -139,6 +148,73 @@ class OrderRequest(BaseModel):
         return self
 
 
+class OCORequest(BaseModel):
+    """
+    Synthetic OCO request for Binance Futures.
+
+    This places two conditional algo orders:
+    - STOP leg
+    - TAKE_PROFIT leg
+
+    It is synthetic/app-level OCO, not native Binance Futures OCO.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True, use_enum_values=True)
+
+    symbol: str = Field(..., examples=["BTCUSDT"])
+    side: OrderSide
+    quantity: Decimal = Field(..., gt=Decimal("0"))
+
+    stop_price: Decimal = Field(..., gt=Decimal("0"))
+    stop_limit_price: Decimal = Field(..., gt=Decimal("0"))
+
+    take_profit_price: Decimal = Field(..., gt=Decimal("0"))
+    take_profit_limit_price: Decimal = Field(..., gt=Decimal("0"))
+
+    time_in_force: TimeInForce = TimeInForce.GTC
+    working_type: WorkingType = WorkingType.CONTRACT_PRICE
+
+    reduce_only: bool = False
+    group_id: str | None = None
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_symbol(cls, value: str) -> str:
+        return normalize_futures_symbol(value)
+
+    @field_validator(
+        "quantity",
+        "stop_price",
+        "stop_limit_price",
+        "take_profit_price",
+        "take_profit_limit_price",
+        mode="before",
+    )
+    @classmethod
+    def parse_decimal(cls, value: Any) -> Decimal | None:
+        return parse_positive_decimal_value(value)
+
+    @field_validator("group_id")
+    @classmethod
+    def validate_group_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        if not value:
+            return None
+
+        if len(value) > 20:
+            raise ValueError("group_id must be 20 characters or fewer.")
+
+        allowed_chars = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+        if any(char not in allowed_chars for char in value):
+            raise ValueError("group_id may only contain letters, numbers, underscore, or hyphen.")
+
+        return value
+
+
 class BinanceOrderPayload(BaseModel):
     """
     Internal Binance normal order payload for /fapi/v1/order.
@@ -172,7 +248,7 @@ class BinanceOrderPayload(BaseModel):
 class BinanceAlgoOrderPayload(BaseModel):
     """
     Internal Binance algo order payload for /fapi/v1/algoOrder.
-    Used for STOP_LIMIT app-level orders.
+    Used for STOP_LIMIT and synthetic OCO legs.
     """
 
     model_config = ConfigDict(use_enum_values=True)
@@ -180,7 +256,7 @@ class BinanceAlgoOrderPayload(BaseModel):
     algoType: AlgoType = AlgoType.CONDITIONAL
     symbol: str
     side: OrderSide
-    type: BinanceOrderType = BinanceOrderType.STOP
+    type: BinanceOrderType
     quantity: Decimal
     price: Decimal
     triggerPrice: Decimal
@@ -220,4 +296,18 @@ class OrderResponseSummary(BaseModel):
     avg_price: str | None = None
     price: str | None = None
     trigger_price: str | None = None
+    raw_response: dict[str, Any]
+
+
+class OCOResponseSummary(BaseModel):
+    """
+    Clean synthetic OCO response summary.
+    """
+
+    group_id: str
+    symbol: str
+    side: str
+    quantity: str
+    stop_loss_leg: OrderResponseSummary
+    take_profit_leg: OrderResponseSummary
     raw_response: dict[str, Any]

@@ -41,16 +41,13 @@ class OrderService:
 
             if order_request.order_type == OrderType.STOP_LIMIT:
                 payload = build_binance_algo_order_payload(order_request)
-                self._log_order_request(payload, endpoint="/fapi/v1/algoOrder")
-                response = self._place_binance_algo_order(payload)
-            else:
-                payload = build_binance_order_payload(order_request)
-                self._log_order_request(payload, endpoint="/fapi/v1/order")
-                response = self._place_binance_order(payload)
+                return self.place_algo_order_payload(payload)
 
-            summary_data = summarize_binance_order_response(response)
-            summary = OrderResponseSummary.model_validate(summary_data)
+            payload = build_binance_order_payload(order_request)
+            self._log_order_request(payload, endpoint="/fapi/v1/order")
+            response = self._place_binance_order(payload)
 
+            summary = self._build_summary(response)
             self._log_order_success(summary)
 
             return summary
@@ -79,12 +76,110 @@ class OrderService:
             )
             raise OrderPlacementError("Unexpected error while placing order.") from exc
 
+    def place_algo_order_payload(self, payload: BinanceAlgoOrderPayload) -> OrderResponseSummary:
+        """
+        Place a Binance algo order payload directly.
+
+        Used by:
+        - STOP_LIMIT single orders
+        - Synthetic OCO legs
+        """
+        try:
+            self._log_order_request(payload, endpoint="/fapi/v1/algoOrder")
+            response = self._place_binance_algo_order(payload)
+
+            summary = self._build_summary(response)
+            self._log_order_success(summary)
+
+            return summary
+
+        except (BinanceAPIError, NetworkError) as exc:
+            self.logger.error(
+                "Algo order placement failed",
+                extra={"extra_data": {"payload": payload.to_api_params(), "error": str(exc)}},
+                exc_info=True,
+            )
+            raise OrderPlacementError(str(exc)) from exc
+
+    def cancel_algo_order(
+        self,
+        algo_id: int | None = None,
+        client_algo_id: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Cancel an active Binance algo order.
+
+        Binance requires either algoId or clientAlgoId for this endpoint.
+        """
+        if algo_id is None and client_algo_id is None:
+            raise ValidationError("Either algo_id or client_algo_id is required.")
+
+        params: dict[str, Any] = {}
+
+        if algo_id is not None:
+            params["algoId"] = algo_id
+
+        if client_algo_id is not None:
+            params["clientAlgoId"] = client_algo_id
+
+        self.logger.info(
+            "Cancelling algo order",
+            extra={"extra_data": {"params": params}},
+        )
+
+        response = self.client.signed_request(
+            method="DELETE",
+            endpoint="/fapi/v1/algoOrder",
+            params=params,
+        )
+
+        if not isinstance(response, dict):
+            raise OrderPlacementError("Unexpected Binance cancel algo response format.")
+
+        self.logger.info(
+            "Algo order cancelled",
+            extra={"extra_data": {"response": response}},
+        )
+
+        return response
+
+    def query_algo_order(
+        self,
+        algo_id: int | None = None,
+        client_algo_id: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Query an algo order status.
+        """
+        if algo_id is None and client_algo_id is None:
+            raise ValidationError("Either algo_id or client_algo_id is required.")
+
+        params: dict[str, Any] = {}
+
+        if algo_id is not None:
+            params["algoId"] = algo_id
+
+        if client_algo_id is not None:
+            params["clientAlgoId"] = client_algo_id
+
+        response = self.client.signed_request(
+            method="GET",
+            endpoint="/fapi/v1/algoOrder",
+            params=params,
+        )
+
+        if not isinstance(response, dict):
+            raise OrderPlacementError("Unexpected Binance query algo response format.")
+
+        return response
+
     def _place_binance_order(self, payload: BinanceOrderPayload) -> dict[str, Any]:
         """
         Place MARKET or LIMIT order using Binance Futures New Order endpoint.
         """
-        response = self.client.signed_form_post(
-            endpoint="/fapi/v1/algoOrder",
+        response = self.client.signed_request(
+            method="POST",
+            endpoint="/fapi/v1/order",
             params=payload.to_api_params(),
         )
 
@@ -95,9 +190,7 @@ class OrderService:
 
     def _place_binance_algo_order(self, payload: BinanceAlgoOrderPayload) -> dict[str, Any]:
         """
-        Place STOP_LIMIT as Binance conditional algo order.
-
-        Sent as signed form body to avoid signature mismatch issues on algo endpoints.
+        Place Binance conditional algo order.
         """
         response = self.client.signed_form_post(
             endpoint="/fapi/v1/algoOrder",
@@ -108,6 +201,10 @@ class OrderService:
             raise OrderPlacementError("Unexpected Binance algo response format.")
 
         return response
+
+    def _build_summary(self, response: dict[str, Any]) -> OrderResponseSummary:
+        summary_data = summarize_binance_order_response(response)
+        return OrderResponseSummary.model_validate(summary_data)
 
     def _log_order_request(
         self,

@@ -8,6 +8,7 @@ from bot.schemas import (
     BinanceAlgoOrderPayload,
     BinanceOrderPayload,
     BinanceOrderType,
+    OCORequest,
     OrderRequest,
     OrderType,
 )
@@ -28,6 +29,21 @@ def parse_positive_decimal(value: Any, field_name: str) -> Decimal:
     return decimal_value
 
 
+def _format_pydantic_errors(exc: PydanticValidationError) -> str:
+    messages = []
+
+    for error in exc.errors():
+        location = ".".join(str(item) for item in error.get("loc", []))
+        message = error.get("msg", "Invalid value")
+
+        if location:
+            messages.append(f"{location}: {message}")
+        else:
+            messages.append(message)
+
+    return "; ".join(messages)
+
+
 def validate_order_request(data: dict[str, Any]) -> OrderRequest:
     """
     Validate raw CLI/API/UI order input and return a clean OrderRequest.
@@ -35,18 +51,17 @@ def validate_order_request(data: dict[str, Any]) -> OrderRequest:
     try:
         return OrderRequest.model_validate(data)
     except PydanticValidationError as exc:
-        messages = []
+        raise ValidationError(_format_pydantic_errors(exc)) from exc
 
-        for error in exc.errors():
-            location = ".".join(str(item) for item in error.get("loc", []))
-            message = error.get("msg", "Invalid value")
 
-            if location:
-                messages.append(f"{location}: {message}")
-            else:
-                messages.append(message)
-
-        raise ValidationError("; ".join(messages)) from exc
+def validate_oco_request(data: dict[str, Any]) -> OCORequest:
+    """
+    Validate raw CLI/API/UI synthetic OCO input.
+    """
+    try:
+        return OCORequest.model_validate(data)
+    except PydanticValidationError as exc:
+        raise ValidationError(_format_pydantic_errors(exc)) from exc
 
 
 def build_binance_order_payload(order: OrderRequest) -> BinanceOrderPayload:
@@ -83,15 +98,6 @@ def build_binance_order_payload(order: OrderRequest) -> BinanceOrderPayload:
 def build_binance_algo_order_payload(order: OrderRequest) -> BinanceAlgoOrderPayload:
     """
     Convert app-level STOP_LIMIT order into Binance /fapi/v1/algoOrder payload.
-
-    App:
-    - type=STOP_LIMIT
-    - stop_price
-
-    Binance:
-    - algoType=CONDITIONAL
-    - type=STOP
-    - triggerPrice
     """
 
     if order.order_type != OrderType.STOP_LIMIT:
