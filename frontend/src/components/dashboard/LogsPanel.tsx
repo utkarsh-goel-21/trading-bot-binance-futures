@@ -1,48 +1,59 @@
-import { FileText } from "lucide-react"
+import { MoreVertical } from "lucide-react"
 
 import type { LogReadResponse } from "@/lib/api"
-import { Card } from "@/components/ui/card"
-import { EmptyState } from "@/components/ui/empty-state"
 
 type LogsPanelProps = {
   orderLogs: LogReadResponse | null
   tall?: boolean
 }
 
-export function LogsPanel({ orderLogs, tall = false }: LogsPanelProps) {
-  return (
-    <Card>
-      <div className="mb-5 flex items-start justify-between">
-        <div>
-          <p className="text-sm text-[#8C96A5]">Activity</p>
-          <h2 className="mt-1 text-lg font-semibold text-[#EAECEF]">
-            Recent Events
-          </h2>
-        </div>
+type LogPayload = {
+  symbol?: string
+  type?: string
+  side?: string
+}
 
-        <div className="rounded-2xl bg-white/[0.05] p-2.5 text-[#EAECEF]">
-          <FileText className="h-5 w-5" />
-        </div>
+type LogData = {
+  symbol?: string
+  order_type?: string
+  payload?: LogPayload
+}
+
+export function LogsPanel({ orderLogs, tall = false }: LogsPanelProps) {
+  const lines = orderLogs?.lines || []
+
+  return (
+    <section className="flex min-h-[365px] flex-col rounded-xl border border-[#1E2329] bg-[#121518] p-6">
+      <div className="mb-6 flex items-center justify-between border-b border-[#1E2329] pb-4">
+        <h3 className="text-sm font-medium uppercase tracking-wider text-[#848E9C]">
+          System Logs
+        </h3>
+
+        <button className="rounded-md p-1 text-[#848E9C] transition hover:bg-[#1E2329] hover:text-[#ECE1D1]">
+          <MoreVertical className="h-4 w-4" />
+        </button>
       </div>
 
-      {orderLogs?.lines?.length ? (
+      {lines.length ? (
         <div
-          className={`overflow-hidden rounded-2xl border border-white/[0.06] ${
-            tall ? "max-h-[720px]" : "max-h-[310px]"
-          } overflow-y-auto`}
+          className={`flex flex-col gap-4 overflow-y-auto pr-2 ${
+            tall ? "max-h-[720px]" : "max-h-[280px]"
+          }`}
         >
-          {orderLogs.lines.map((line, index) => (
-            <LogLine key={`${line}-${index}`} line={line} />
+          {lines.map((line, index) => (
+            <LogTimelineItem key={`${line}-${index}`} line={line} />
           ))}
         </div>
       ) : (
-        <EmptyState message="No order logs found." />
+        <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#1E2329] text-sm text-[#848E9C]">
+          No logs yet.
+        </div>
       )}
-    </Card>
+    </section>
   )
 }
 
-function LogLine({ line }: { line: string }) {
+function LogTimelineItem({ line }: { line: string }) {
   let parsed: Record<string, unknown> | null = null
 
   try {
@@ -51,35 +62,41 @@ function LogLine({ line }: { line: string }) {
     parsed = null
   }
 
-  if (!parsed) {
-    return (
-      <pre className="overflow-x-auto border-b border-white/[0.06] bg-[#0B0E11] p-3 text-xs text-[#8C96A5] last:border-b-0">
-        {line}
-      </pre>
-    )
-  }
+  const level = String(parsed?.level || "INFO")
+  const message = String(parsed?.message || line)
+  const time = String(parsed?.time || "")
 
-  const level = String(parsed.level || "INFO")
-  const message = String(parsed.message || "Log event")
-  const time = String(parsed.time || "")
+  const data = parsed?.data as LogData | undefined
 
-  const isError = level === "ERROR"
+  const symbol = String(data?.symbol || data?.payload?.symbol || "")
+  const orderType = String(data?.order_type || data?.payload?.type || "")
+  const side = String(data?.payload?.side || "")
+
+  const dotColor =
+    level === "ERROR"
+      ? "bg-[#F6465D]"
+      : message.toLowerCase().includes("placing")
+        ? "bg-[#F0B90B]"
+        : "bg-[#00C77E]"
+
+  const subtitle =
+    symbol || orderType || side
+      ? [symbol, side, orderType].filter(Boolean).join(" • ")
+      : time
 
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-white/[0.06] bg-[#0B0E11] px-4 py-3 last:border-b-0">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-[#EAECEF]">{message}</p>
-        <p className="mt-1 text-xs text-[#8C96A5]">{time}</p>
+    <div className="group flex items-start gap-3">
+      <div className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-[#ECE1D1]">{message}</p>
+        <p className="mt-0.5 truncate text-[11px] text-[#848E9C]">
+          {subtitle || "System event"}
+        </p>
       </div>
 
-      <span
-        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-          isError
-            ? "bg-[#F6465D]/10 text-[#F6465D]"
-            : "bg-[#0ECB81]/10 text-[#0ECB81]"
-        }`}
-      >
-        {level}
+      <span className="shrink-0 font-mono text-[10px] text-[#474D57] opacity-0 transition group-hover:opacity-100">
+        {time.split(" ")[1] || ""}
       </span>
     </div>
   )

@@ -20,14 +20,14 @@ export function AppShell({
   children,
 }: AppShellProps) {
   return (
-    <main className="min-h-screen bg-[#0B0E11] text-[#EAECEF]">
-      <div className="grid min-h-screen lg:grid-cols-[232px_1fr]">
+    <main className="min-h-screen bg-[#0A0C0E] text-[#ECE1D1]">
+      <div className="flex min-h-screen flex-col lg:grid lg:grid-cols-[240px_1fr]">
         <Sidebar activePage={activePage} onChangePage={onChangePage} />
 
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <TopBar isLoading={isLoading} onRefresh={onRefresh} />
 
-          <section className="mx-auto w-full max-w-[1380px] px-4 py-4 lg:px-6">
+          <section className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
             {children}
           </section>
         </div>

@@ -1,11 +1,9 @@
 import type { ComponentType } from "react"
 
-import { Card } from "@/components/ui/card"
-
 type MetricCardProps = {
   title: string
   value: string
-  description: string
+  description?: string
   icon: ComponentType<{ className?: string }>
   tone: "green" | "orange" | "red" | "neutral"
 }
@@ -17,28 +15,31 @@ export function MetricCard({
   icon: Icon,
   tone,
 }: MetricCardProps) {
-  const toneClass = {
-    green: "bg-[#0ECB81]/10 text-[#0ECB81]",
-    orange: "bg-orange-500/10 text-orange-300",
-    red: "bg-[#F6465D]/10 text-[#F6465D]",
-    neutral: "bg-white/[0.05] text-[#EAECEF]",
+  const iconClass = {
+    green: "text-[#00C77E]",
+    orange: "text-[#F0B90B]",
+    red: "text-[#F6465D]",
+    neutral: "text-[#848E9C]",
   }[tone]
 
   return (
-    <Card className="transition hover:border-white/[0.1] hover:bg-[#141922]">
+    <section className="flex min-h-[120px] flex-col justify-between rounded-xl border border-[#1E2329] bg-[#121518] p-5 sm:p-6">
       <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm text-[#8C96A5]">{title}</p>
-          <p className="mt-3 truncate text-2xl font-semibold tracking-tight text-[#EAECEF]">
-            {value}
-          </p>
-          <p className="mt-2 truncate text-sm text-[#8C96A5]">{description}</p>
-        </div>
-
-        <div className={`rounded-2xl p-2.5 ${toneClass}`}>
-          <Icon className="h-5 w-5" />
-        </div>
+        <span className="text-xs font-medium uppercase tracking-wider text-[#848E9C]">
+          {title}
+        </span>
+        <Icon className={`h-[18px] w-[18px] shrink-0 ${iconClass}`} />
       </div>
-    </Card>
+
+      <div>
+        <p className="mb-1 text-xl font-semibold text-[#ECE1D1]">{value}</p>
+
+        {description ? (
+          <p className="truncate font-mono text-[11px] text-[#848E9C]">
+            {description}
+          </p>
+        ) : null}
+      </div>
+    </section>
   )
 }
