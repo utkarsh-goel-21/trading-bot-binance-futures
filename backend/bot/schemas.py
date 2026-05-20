@@ -1,0 +1,182 @@
+from decimal import Decimal
+from enum import Enum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class OrderSide(str, Enum):
+    BUY = "BUY"
+    SELL = "SELL"
+
+
+class OrderType(str, Enum):
+    MARKET = "MARKET"
+    LIMIT = "LIMIT"
+    STOP_LIMIT = "STOP_LIMIT"
+
+
+class BinanceOrderType(str, Enum):
+    MARKET = "MARKET"
+    LIMIT = "LIMIT"
+    STOP = "STOP"
+
+
+class TimeInForce(str, Enum):
+    GTC = "GTC"
+    IOC = "IOC"
+    FOK = "FOK"
+
+
+class WorkingType(str, Enum):
+    MARK_PRICE = "MARK_PRICE"
+    CONTRACT_PRICE = "CONTRACT_PRICE"
+
+
+class OrderRequest(BaseModel):
+    """
+    User-facing order request.
+
+    STOP_LIMIT is our app-level name.
+    It will later map to Binance conditional STOP order.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True, use_enum_values=True)
+
+    symbol: str = Field(..., examples=["BTCUSDT"])
+    side: OrderSide
+    order_type: OrderType = Field(..., alias="type")
+    quantity: Decimal = Field(..., gt=Decimal("0"))
+    price: Decimal | None = Field(default=None, gt=Decimal("0"))
+    stop_price: Decimal | None = Field(default=None, gt=Decimal("0"))
+    time_in_force: TimeInForce = TimeInForce.GTC
+    working_type: WorkingType = WorkingType.CONTRACT_PRICE
+    reduce_only: bool = False
+    client_order_id: str | None = None
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_symbol(cls, value: str) -> str:
+        value = value.strip().upper()
+
+        if not value:
+            raise ValueError("Symbol is required.")
+
+        if "/" in value or "-" in value or " " in value:
+            raise ValueError("Symbol must use Binance format like BTCUSDT, not BTC/USDT.")
+
+        if not value.endswith("USDT"):
+            raise ValueError("Only USDT-M futures symbols are supported, for example BTCUSDT.")
+
+        if len(value) < 6 or len(value) > 20:
+            raise ValueError("Symbol length looks invalid.")
+
+        return value
+
+    @field_validator("quantity", "price", "stop_price", mode="before")
+    @classmethod
+    def parse_decimal(cls, value: Any) -> Decimal | None:
+        if value is None or value == "":
+            return None
+
+        try:
+            decimal_value = Decimal(str(value))
+        except Exception as exc:
+            raise ValueError("Value must be a valid number.") from exc
+
+        if decimal_value <= 0:
+            raise ValueError("Value must be greater than zero.")
+
+        return decimal_value
+
+    @field_validator("client_order_id")
+    @classmethod
+    def validate_client_order_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        if not value:
+            return None
+
+        if len(value) > 36:
+            raise ValueError("client_order_id must be 36 characters or fewer.")
+
+        allowed_chars = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-:.")
+        if any(char not in allowed_chars for char in value):
+            raise ValueError(
+                "client_order_id may only contain letters, numbers, underscore, hyphen, colon, or dot."
+            )
+
+        return value
+
+    @model_validator(mode="after")
+    def validate_order_rules(self) -> "OrderRequest":
+        if self.order_type == OrderType.MARKET:
+            if self.price is not None:
+                raise ValueError("MARKET order should not include price.")
+            if self.stop_price is not None:
+                raise ValueError("MARKET order should not include stop_price.")
+
+        if self.order_type == OrderType.LIMIT:
+            if self.price is None:
+                raise ValueError("LIMIT order requires price.")
+            if self.stop_price is not None:
+                raise ValueError("LIMIT order should not include stop_price.")
+
+        if self.order_type == OrderType.STOP_LIMIT:
+            if self.price is None:
+                raise ValueError("STOP_LIMIT order requires price.")
+            if self.stop_price is None:
+                raise ValueError("STOP_LIMIT order requires stop_price.")
+
+        return self
+
+
+class BinanceOrderPayload(BaseModel):
+    """
+    Internal Binance API payload.
+
+    This model represents params after converting our app-level order
+    into Binance-compatible field names.
+    """
+
+    model_config = ConfigDict(use_enum_values=True)
+
+    symbol: str
+    side: OrderSide
+    type: BinanceOrderType
+    quantity: Decimal
+    price: Decimal | None = None
+    stopPrice: Decimal | None = None
+    timeInForce: TimeInForce | None = None
+    workingType: WorkingType | None = None
+    reduceOnly: bool | None = None
+    newClientOrderId: str | None = None
+
+    def to_api_params(self) -> dict[str, Any]:
+        raw_data = self.model_dump(exclude_none=True)
+
+        params: dict[str, Any] = {}
+        for key, value in raw_data.items():
+            if isinstance(value, Decimal):
+                params[key] = format(value, "f")
+            else:
+                params[key] = value
+
+        return params
+
+
+class OrderResponseSummary(BaseModel):
+    """
+    Clean response summary for CLI and UI.
+    """
+
+    order_id: int | None = None
+    client_order_id: str | None = None
+    symbol: str | None = None
+    status: str | None = None
+    executed_qty: str | None = None
+    avg_price: str | None = None
+    raw_response: dict[str, Any]
