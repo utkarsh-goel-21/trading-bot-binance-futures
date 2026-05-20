@@ -49,8 +49,58 @@ export type LogReadResponse = {
   lines: string[]
 }
 
+export type OrderResponseSummary = {
+  order_id: number | null
+  algo_id: number | null
+  client_order_id: string | null
+  client_algo_id: string | null
+  symbol: string | null
+  status: string | null
+  order_type: string | null
+  executed_qty: string | null
+  avg_price: string | null
+  price: string | null
+  trigger_price: string | null
+  raw_response: Record<string, unknown>
+}
+
+export type MarketOrderBody = {
+  symbol: string
+  side: string
+  quantity: string
+  reduce_only: boolean
+  client_order_id?: string | null
+}
+
+export type LimitOrderBody = MarketOrderBody & {
+  price: string
+  time_in_force: string
+}
+
+export type StopLimitOrderBody = LimitOrderBody & {
+  stop_price: string
+  working_type: string
+}
+
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`)
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null)
+    throw new Error(errorBody?.message || `Request failed: ${response.status}`)
+  }
+
+  return response.json() as Promise<T>
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  })
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null)
@@ -81,5 +131,17 @@ export const api = {
 
   readOrderLogs(lines = 8) {
     return request<ApiResponse<LogReadResponse>>(`/logs/orders?lines=${lines}`)
+  },
+
+  placeMarketOrder(body: MarketOrderBody) {
+    return post<ApiResponse<OrderResponseSummary>>("/orders/market", body)
+  },
+
+  placeLimitOrder(body: LimitOrderBody) {
+    return post<ApiResponse<OrderResponseSummary>>("/orders/limit", body)
+  },
+
+  placeStopLimitOrder(body: StopLimitOrderBody) {
+    return post<ApiResponse<OrderResponseSummary>>("/orders/stop-limit", body)
   },
 }
