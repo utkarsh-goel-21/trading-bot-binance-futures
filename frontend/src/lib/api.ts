@@ -82,6 +82,32 @@ export type StopLimitOrderBody = LimitOrderBody & {
   working_type: string
 }
 
+export type TradingSettingsBody = {
+  symbol: string
+  margin_type: string
+  leverage: number
+}
+
+export type TradingSettingsResponse = {
+  symbol: string
+  margin_type: string
+  leverage: number
+  margin_response: {
+    skipped?: boolean
+    reason?: string
+    msg?: string
+    marginType?: string
+    [key: string]: unknown
+  }
+  leverage_response: {
+    skipped?: boolean
+    reason?: string
+    msg?: string
+    leverage?: number
+    [key: string]: unknown
+  }
+}
+
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`)
 
@@ -131,6 +157,13 @@ export const api = {
 
   readOrderLogs(lines = 10) {
     return request<ApiResponse<LogReadResponse>>(`/logs/orders?lines=${lines}`)
+  },
+
+  applyTradingSettings(body: TradingSettingsBody) {
+    return post<ApiResponse<TradingSettingsResponse>>(
+      "/account/trading-settings",
+      body,
+    )
   },
 
   placeMarketOrder(body: MarketOrderBody) {
