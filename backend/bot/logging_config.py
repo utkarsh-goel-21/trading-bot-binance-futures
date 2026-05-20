@@ -101,6 +101,10 @@ def setup_logging() -> None:
     orders_logger.addHandler(orders_log)
     orders_logger.propagate = True
 
+    # Prevent httpx/httpcore from printing full signed URLs containing signatures.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
 
 def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
