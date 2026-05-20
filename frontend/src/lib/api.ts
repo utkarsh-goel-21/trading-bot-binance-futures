@@ -108,6 +108,43 @@ export type TradingSettingsResponse = {
   }
 }
 
+export type OCOBody = {
+  symbol: string
+  side: string
+  quantity: string
+  stop_price: string
+  stop_limit_price: string
+  take_profit_price: string
+  take_profit_limit_price: string
+  time_in_force: string
+  working_type: string
+  reduce_only: boolean
+  group_id?: string | null
+}
+
+export type TWAPBody = {
+  symbol: string
+  side: string
+  total_quantity: string
+  slices: number
+  interval_seconds: number
+  order_type: string
+  limit_price?: string | null
+  time_in_force: string
+}
+
+export type GridBody = {
+  symbol: string
+  lower_price: string
+  upper_price: string
+  grids: number
+  quantity_per_order: string
+  mode: string
+  time_in_force: string
+}
+
+export type StrategyResponse = Record<string, unknown>
+
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`)
 
@@ -176,5 +213,17 @@ export const api = {
 
   placeStopLimitOrder(body: StopLimitOrderBody) {
     return post<ApiResponse<OrderResponseSummary>>("/orders/stop-limit", body)
+  },
+
+  placeOCO(body: OCOBody) {
+    return post<ApiResponse<StrategyResponse>>("/strategies/oco", body)
+  },
+
+  placeTWAP(body: TWAPBody) {
+    return post<ApiResponse<StrategyResponse>>("/strategies/twap", body)
+  },
+
+  placeGrid(body: GridBody) {
+    return post<ApiResponse<StrategyResponse>>("/strategies/grid", body)
   },
 }

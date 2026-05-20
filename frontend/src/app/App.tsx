@@ -12,6 +12,7 @@ import { DashboardPage } from "@/pages/DashboardPage"
 import { LogsPage } from "@/pages/LogsPage"
 import { OrdersPage } from "@/pages/OrdersPage"
 import { PlaceholderPage } from "@/pages/PlaceholderPage"
+import { StrategiesPage } from "@/pages/StrategiesPage"
 
 export type Page = "dashboard" | "orders" | "strategies" | "logs" | "settings"
 
@@ -86,12 +87,7 @@ function App() {
 
       {activePage === "orders" ? <OrdersPage /> : null}
 
-      {activePage === "strategies" ? (
-        <PlaceholderPage
-          title="Strategies"
-          description="OCO, TWAP, and Grid controls will be available here."
-        />
-      ) : null}
+      {activePage === "strategies" ? <StrategiesPage /> : null}
 
       {activePage === "logs" ? <LogsPage orderLogs={orderLogs} /> : null}
 
