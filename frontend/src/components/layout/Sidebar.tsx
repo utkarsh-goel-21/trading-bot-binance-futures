@@ -4,12 +4,10 @@ import {
   ClipboardList,
   FileText,
   LayoutDashboard,
-  Settings,
   ShieldCheck,
 } from "lucide-react"
 
 import type { Page } from "@/app/App"
-import { api } from "@/lib/api"
 
 type NavItem = {
   label: string
@@ -22,7 +20,6 @@ const navItems: NavItem[] = [
   { label: "Orders", page: "orders", icon: ClipboardList },
   { label: "Strategies", page: "strategies", icon: Activity },
   { label: "Logs", page: "logs", icon: FileText },
-  { label: "Settings", page: "settings", icon: Settings },
 ]
 
 type SidebarProps = {
@@ -45,11 +42,6 @@ export function Sidebar({ activePage, onChangePage }: SidebarProps) {
             </p>
             <p className="mt-1 text-xs text-[#848E9C]">Futures Testnet</p>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#848E9C] lg:hidden">
-          <span className="h-2 w-2 rounded-full bg-[#F0B90B]" />
-          Simulated
         </div>
       </div>
 
@@ -78,17 +70,6 @@ export function Sidebar({ activePage, onChangePage }: SidebarProps) {
           )
         })}
       </nav>
-
-      <div className="mt-auto hidden space-y-3 px-1 lg:block">
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#848E9C]">
-          <span className="h-2 w-2 rounded-full bg-[#F0B90B]" />
-          Simulated
-        </div>
-
-        <div className="break-all font-mono text-xs text-[#848E9C]/80">
-          {api.baseUrl.replace("http://", "")}
-        </div>
-      </div>
     </aside>
   )
 }

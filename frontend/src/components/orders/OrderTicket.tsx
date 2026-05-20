@@ -32,6 +32,10 @@ import { RequestPreview } from "@/components/orders/RequestPreview"
 type OrderKind = "MARKET" | "LIMIT" | "STOP_LIMIT"
 type OrderSide = "BUY" | "SELL"
 
+function refreshAppData() {
+  window.dispatchEvent(new Event("primetrade:refresh"))
+}
+
 export function OrderTicket() {
   const [orderType, setOrderType] = useState<OrderKind>("MARKET")
   const [side, setSide] = useState<OrderSide>("BUY")
@@ -108,7 +112,11 @@ export function OrderTicket() {
     try {
       const parsedLeverage = Number(leverage)
 
-      if (!Number.isInteger(parsedLeverage) || parsedLeverage < 1 || parsedLeverage > 125) {
+      if (
+        !Number.isInteger(parsedLeverage) ||
+        parsedLeverage < 1 ||
+        parsedLeverage > 125
+      ) {
         throw new Error("Leverage must be a whole number between 1 and 125.")
       }
 
@@ -119,6 +127,7 @@ export function OrderTicket() {
       })
 
       setSettingsResult(response.data || null)
+      refreshAppData()
     } catch (currentError) {
       setSettingsError(
         currentError instanceof Error
@@ -146,6 +155,7 @@ export function OrderTicket() {
         })
 
         setResult(response.data || null)
+        refreshAppData()
       }
 
       if (orderType === "LIMIT") {
@@ -160,6 +170,7 @@ export function OrderTicket() {
         })
 
         setResult(response.data || null)
+        refreshAppData()
       }
 
       if (orderType === "STOP_LIMIT") {
@@ -176,6 +187,7 @@ export function OrderTicket() {
         })
 
         setResult(response.data || null)
+        refreshAppData()
       }
     } catch (currentError) {
       setError(
@@ -198,7 +210,8 @@ export function OrderTicket() {
             Order Ticket
           </h2>
           <p className="mt-1 text-sm text-[#848E9C]">
-            Configure settings, then place Market, Limit, or Stop-Limit testnet orders.
+            Configure settings, then place Market, Limit, or Stop-Limit testnet
+            orders.
           </p>
         </div>
 
@@ -374,7 +387,9 @@ export function OrderTicket() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="CONTRACT_PRICE">Contract Price</SelectItem>
+                    <SelectItem value="CONTRACT_PRICE">
+                      Contract Price
+                    </SelectItem>
                     <SelectItem value="MARK_PRICE">Mark Price</SelectItem>
                   </SelectContent>
                 </Select>
@@ -411,7 +426,9 @@ export function OrderTicket() {
                 : "bg-[#F6465D] text-white hover:bg-[#ff5c70]"
             }`}
           >
-            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {isSubmitting ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
             Submit {submitLabel}
           </Button>
         </div>

@@ -11,10 +11,9 @@ import { AppShell } from "@/components/layout/AppShell"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { LogsPage } from "@/pages/LogsPage"
 import { OrdersPage } from "@/pages/OrdersPage"
-import { PlaceholderPage } from "@/pages/PlaceholderPage"
 import { StrategiesPage } from "@/pages/StrategiesPage"
 
-export type Page = "dashboard" | "orders" | "strategies" | "logs" | "settings"
+export type Page = "dashboard" | "orders" | "strategies" | "logs"
 
 type LoadState = "idle" | "loading" | "success" | "error"
 
@@ -34,6 +33,15 @@ function App() {
     return balance.find((item) => item.asset === "USDT")
   }, [balance])
 
+  async function refreshLogs() {
+    try {
+      const logsResponse = await api.readOrderLogs(20)
+      setOrderLogs(logsResponse.data || null)
+    } catch {
+      // Keep existing logs if refresh fails.
+    }
+  }
+
   async function loadDashboard() {
     setLoadState("loading")
     setError(null)
@@ -44,7 +52,7 @@ function App() {
           api.getHealth(),
           api.getBinanceHealth(),
           api.getBalance(),
-          api.readOrderLogs(10),
+          api.readOrderLogs(20),
         ])
 
       setHealth(healthResponse)
@@ -65,6 +73,23 @@ function App() {
 
   useEffect(() => {
     void loadDashboard()
+  }, [])
+
+  useEffect(() => {
+    const refreshAfterAction = () => {
+      void loadDashboard()
+    }
+
+    window.addEventListener("primetrade:refresh", refreshAfterAction)
+
+    const intervalId = window.setInterval(() => {
+      void refreshLogs()
+    }, 4000)
+
+    return () => {
+      window.removeEventListener("primetrade:refresh", refreshAfterAction)
+      window.clearInterval(intervalId)
+    }
   }, [])
 
   return (
@@ -90,13 +115,6 @@ function App() {
       {activePage === "strategies" ? <StrategiesPage /> : null}
 
       {activePage === "logs" ? <LogsPage orderLogs={orderLogs} /> : null}
-
-      {activePage === "settings" ? (
-        <PlaceholderPage
-          title="Settings"
-          description="Testnet mode, API base URL, and safety settings."
-        />
-      ) : null}
     </AppShell>
   )
 }

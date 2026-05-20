@@ -20,6 +20,10 @@ import { StrategyResult } from "@/components/strategies/StrategyResult"
 
 type StrategyKind = "OCO" | "TWAP" | "GRID"
 
+function refreshAppData() {
+  window.dispatchEvent(new Event("primetrade:refresh"))
+}
+
 export function StrategyTicket() {
   const [strategyType, setStrategyType] = useState<StrategyKind>("OCO")
 
@@ -138,6 +142,7 @@ export function StrategyTicket() {
         })
 
         setResult(response.data || null)
+        refreshAppData()
       }
 
       if (strategyType === "TWAP") {
@@ -153,6 +158,7 @@ export function StrategyTicket() {
         })
 
         setResult(response.data || null)
+        refreshAppData()
       }
 
       if (strategyType === "GRID") {
@@ -167,6 +173,7 @@ export function StrategyTicket() {
         })
 
         setResult(response.data || null)
+        refreshAppData()
       }
     } catch (currentError) {
       setError(
@@ -406,7 +413,9 @@ export function StrategyTicket() {
             disabled={isSubmitting}
             className="h-12 w-full bg-[#F0B90B] text-sm font-semibold text-[#0A0C0E] hover:bg-[#FFD24A]"
           >
-            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {isSubmitting ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
             Run {strategyType} Strategy
           </Button>
         </div>

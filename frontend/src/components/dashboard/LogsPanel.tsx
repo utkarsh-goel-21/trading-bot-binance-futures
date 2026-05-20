@@ -20,7 +20,7 @@ type LogData = {
 }
 
 export function LogsPanel({ orderLogs, tall = false }: LogsPanelProps) {
-  const lines = orderLogs?.lines || []
+  const lines = [...(orderLogs?.lines || [])].reverse()
 
   return (
     <section className="flex min-h-[365px] flex-col rounded-xl border border-[#1E2329] bg-[#121518] p-6">
@@ -41,7 +41,11 @@ export function LogsPanel({ orderLogs, tall = false }: LogsPanelProps) {
           }`}
         >
           {lines.map((line, index) => (
-            <LogTimelineItem key={`${line}-${index}`} line={line} />
+            <LogTimelineItem
+              key={`${line}-${index}`}
+              line={line}
+              isLatest={index === 0}
+            />
           ))}
         </div>
       ) : (
@@ -53,7 +57,13 @@ export function LogsPanel({ orderLogs, tall = false }: LogsPanelProps) {
   )
 }
 
-function LogTimelineItem({ line }: { line: string }) {
+function LogTimelineItem({
+  line,
+  isLatest,
+}: {
+  line: string
+  isLatest: boolean
+}) {
   let parsed: Record<string, unknown> | null = null
 
   try {
@@ -82,22 +92,52 @@ function LogTimelineItem({ line }: { line: string }) {
   const subtitle =
     symbol || orderType || side
       ? [symbol, side, orderType].filter(Boolean).join(" • ")
-      : time
+      : "System event"
 
   return (
-    <div className="group flex items-start gap-3">
+    <div
+      className={`group flex items-start gap-3 rounded-lg px-2 py-1.5 ${
+        isLatest ? "bg-[#0A0C0E]" : ""
+      }`}
+    >
       <div className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-[#ECE1D1]">{message}</p>
+        <p className="truncate text-sm font-medium text-[#ECE1D1]">
+          {message}
+        </p>
+
         <p className="mt-0.5 truncate text-[11px] text-[#848E9C]">
-          {subtitle || "System event"}
+          {subtitle}
         </p>
       </div>
 
-      <span className="shrink-0 font-mono text-[10px] text-[#474D57] opacity-0 transition group-hover:opacity-100">
-        {time.split(" ")[1] || ""}
+      <span className="shrink-0 font-mono text-[10px] text-[#848E9C]">
+        {formatLogTime24h(time)}
       </span>
     </div>
   )
+}
+
+function formatLogTime24h(rawTime: string) {
+  if (!rawTime) return ""
+
+  // Expected backend format:
+  // 2026-05-20 15:24:39,713
+  const cleaned = rawTime.replace(",", ".")
+  const parsedAsLocal = new Date(cleaned)
+
+  if (Number.isNaN(parsedAsLocal.getTime())) {
+    return rawTime
+  }
+
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(parsedAsLocal)
 }

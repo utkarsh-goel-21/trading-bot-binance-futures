@@ -146,7 +146,9 @@ export type GridBody = {
 export type StrategyResponse = Record<string, unknown>
 
 async function request<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`)
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    cache: "no-store",
+    })
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null)
@@ -193,7 +195,9 @@ export const api = {
   },
 
   readOrderLogs(lines = 10) {
-    return request<ApiResponse<LogReadResponse>>(`/logs/orders?lines=${lines}`)
+    return request<ApiResponse<LogReadResponse>>(
+        `/logs/orders?lines=${lines}&t=${Date.now()}`,
+    )
   },
 
   applyTradingSettings(body: TradingSettingsBody) {
