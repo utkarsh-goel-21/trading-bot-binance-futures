@@ -8,12 +8,13 @@ from bot.config import get_settings
 
 
 SENSITIVE_KEYS = {
-    "X-MBX-APIKEY",
+    "x-mbx-apikey",
     "signature",
     "api_key",
-    "apiSecret",
+    "apikey",
+    "apisecret",
     "secret",
-    "BINANCE_API_SECRET",
+    "binance_api_secret",
 }
 
 
@@ -24,7 +25,7 @@ def redact_sensitive_data(data: Any) -> Any:
     if isinstance(data, dict):
         redacted = {}
         for key, value in data.items():
-            if key in SENSITIVE_KEYS or key.lower() in {item.lower() for item in SENSITIVE_KEYS}:
+            if key.lower() in SENSITIVE_KEYS:
                 redacted[key] = "***REDACTED***"
             else:
                 redacted[key] = redact_sensitive_data(value)
