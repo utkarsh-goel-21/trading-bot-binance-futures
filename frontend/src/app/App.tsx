@@ -10,6 +10,7 @@ import {
 import { AppShell } from "@/components/layout/AppShell"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { LogsPage } from "@/pages/LogsPage"
+import { OrdersPage } from "@/pages/OrdersPage"
 import { PlaceholderPage } from "@/pages/PlaceholderPage"
 
 export type Page = "dashboard" | "orders" | "strategies" | "logs" | "settings"
@@ -83,12 +84,7 @@ function App() {
         />
       ) : null}
 
-      {activePage === "orders" ? (
-        <PlaceholderPage
-          title="Orders"
-          description="Next step: clean forms for Market, Limit, and Stop-Limit orders."
-        />
-      ) : null}
+      {activePage === "orders" ? <OrdersPage /> : null}
 
       {activePage === "strategies" ? (
         <PlaceholderPage

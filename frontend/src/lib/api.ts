@@ -129,7 +129,7 @@ export const api = {
     return request<ApiResponse<LogFileItem[]>>("/logs")
   },
 
-  readOrderLogs(lines = 8) {
+  readOrderLogs(lines = 10) {
     return request<ApiResponse<LogReadResponse>>(`/logs/orders?lines=${lines}`)
   },
 
