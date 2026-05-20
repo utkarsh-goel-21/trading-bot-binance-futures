@@ -22,6 +22,10 @@ class BinanceOrderType(str, Enum):
     STOP = "STOP"
 
 
+class AlgoType(str, Enum):
+    CONDITIONAL = "CONDITIONAL"
+
+
 class TimeInForce(str, Enum):
     GTC = "GTC"
     IOC = "IOC"
@@ -38,7 +42,8 @@ class OrderRequest(BaseModel):
     User-facing order request.
 
     STOP_LIMIT is our app-level name.
-    It will later map to Binance conditional STOP order.
+    It maps to Binance conditional algo order:
+    algoType=CONDITIONAL, type=STOP.
     """
 
     model_config = ConfigDict(str_strip_whitespace=True, use_enum_values=True)
@@ -136,10 +141,8 @@ class OrderRequest(BaseModel):
 
 class BinanceOrderPayload(BaseModel):
     """
-    Internal Binance API payload.
-
-    This model represents params after converting our app-level order
-    into Binance-compatible field names.
+    Internal Binance normal order payload for /fapi/v1/order.
+    Used for MARKET and LIMIT orders.
     """
 
     model_config = ConfigDict(use_enum_values=True)
@@ -149,11 +152,42 @@ class BinanceOrderPayload(BaseModel):
     type: BinanceOrderType
     quantity: Decimal
     price: Decimal | None = None
-    stopPrice: Decimal | None = None
     timeInForce: TimeInForce | None = None
-    workingType: WorkingType | None = None
     reduceOnly: bool | None = None
     newClientOrderId: str | None = None
+
+    def to_api_params(self) -> dict[str, Any]:
+        raw_data = self.model_dump(exclude_none=True)
+
+        params: dict[str, Any] = {}
+        for key, value in raw_data.items():
+            if isinstance(value, Decimal):
+                params[key] = format(value, "f")
+            else:
+                params[key] = value
+
+        return params
+
+
+class BinanceAlgoOrderPayload(BaseModel):
+    """
+    Internal Binance algo order payload for /fapi/v1/algoOrder.
+    Used for STOP_LIMIT app-level orders.
+    """
+
+    model_config = ConfigDict(use_enum_values=True)
+
+    algoType: AlgoType = AlgoType.CONDITIONAL
+    symbol: str
+    side: OrderSide
+    type: BinanceOrderType = BinanceOrderType.STOP
+    quantity: Decimal
+    price: Decimal
+    triggerPrice: Decimal
+    timeInForce: TimeInForce = TimeInForce.GTC
+    workingType: WorkingType = WorkingType.CONTRACT_PRICE
+    reduceOnly: bool | None = None
+    clientAlgoId: str | None = None
 
     def to_api_params(self) -> dict[str, Any]:
         raw_data = self.model_dump(exclude_none=True)
@@ -171,12 +205,19 @@ class BinanceOrderPayload(BaseModel):
 class OrderResponseSummary(BaseModel):
     """
     Clean response summary for CLI and UI.
+
+    Supports both normal orders and algo/conditional orders.
     """
 
     order_id: int | None = None
+    algo_id: int | None = None
     client_order_id: str | None = None
+    client_algo_id: str | None = None
     symbol: str | None = None
     status: str | None = None
+    order_type: str | None = None
     executed_qty: str | None = None
     avg_price: str | None = None
+    price: str | None = None
+    trigger_price: str | None = None
     raw_response: dict[str, Any]

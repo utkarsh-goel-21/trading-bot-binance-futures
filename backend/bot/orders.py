@@ -3,8 +3,14 @@ from typing import Any
 from bot.client import BinanceFuturesClient
 from bot.exceptions import BinanceAPIError, NetworkError, OrderPlacementError, ValidationError
 from bot.logging_config import get_logger
-from bot.schemas import BinanceOrderPayload, OrderResponseSummary
+from bot.schemas import (
+    BinanceAlgoOrderPayload,
+    BinanceOrderPayload,
+    OrderResponseSummary,
+    OrderType,
+)
 from bot.validators import (
+    build_binance_algo_order_payload,
     build_binance_order_payload,
     summarize_binance_order_response,
     validate_order_request,
@@ -32,11 +38,15 @@ class OrderService:
         """
         try:
             order_request = validate_order_request(order_data)
-            payload = build_binance_order_payload(order_request)
 
-            self._log_order_request(payload)
-
-            response = self._place_binance_order(payload)
+            if order_request.order_type == OrderType.STOP_LIMIT:
+                payload = build_binance_algo_order_payload(order_request)
+                self._log_order_request(payload, endpoint="/fapi/v1/algoOrder")
+                response = self._place_binance_algo_order(payload)
+            else:
+                payload = build_binance_order_payload(order_request)
+                self._log_order_request(payload, endpoint="/fapi/v1/order")
+                response = self._place_binance_order(payload)
 
             summary_data = summarize_binance_order_response(response)
             summary = OrderResponseSummary.model_validate(summary_data)
@@ -73,9 +83,8 @@ class OrderService:
         """
         Place MARKET or LIMIT order using Binance Futures New Order endpoint.
         """
-        response = self.client.signed_request(
-            method="POST",
-            endpoint="/fapi/v1/order",
+        response = self.client.signed_form_post(
+            endpoint="/fapi/v1/algoOrder",
             params=payload.to_api_params(),
         )
 
@@ -84,11 +93,32 @@ class OrderService:
 
         return response
 
-    def _log_order_request(self, payload: BinanceOrderPayload) -> None:
+    def _place_binance_algo_order(self, payload: BinanceAlgoOrderPayload) -> dict[str, Any]:
+        """
+        Place STOP_LIMIT as Binance conditional algo order.
+
+        Sent as signed form body to avoid signature mismatch issues on algo endpoints.
+        """
+        response = self.client.signed_form_post(
+            endpoint="/fapi/v1/algoOrder",
+            params=payload.to_api_params(),
+        )
+
+        if not isinstance(response, dict):
+            raise OrderPlacementError("Unexpected Binance algo response format.")
+
+        return response
+
+    def _log_order_request(
+        self,
+        payload: BinanceOrderPayload | BinanceAlgoOrderPayload,
+        endpoint: str,
+    ) -> None:
         self.logger.info(
             "Placing order",
             extra={
                 "extra_data": {
+                    "endpoint": endpoint,
                     "payload": payload.to_api_params(),
                 }
             },
@@ -100,11 +130,16 @@ class OrderService:
             extra={
                 "extra_data": {
                     "order_id": summary.order_id,
+                    "algo_id": summary.algo_id,
                     "client_order_id": summary.client_order_id,
+                    "client_algo_id": summary.client_algo_id,
                     "symbol": summary.symbol,
                     "status": summary.status,
+                    "order_type": summary.order_type,
                     "executed_qty": summary.executed_qty,
                     "avg_price": summary.avg_price,
+                    "price": summary.price,
+                    "trigger_price": summary.trigger_price,
                 }
             },
         )

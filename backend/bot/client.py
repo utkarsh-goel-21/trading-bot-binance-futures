@@ -6,7 +6,7 @@ import httpx
 from bot.config import Settings, get_settings
 from bot.exceptions import BinanceAPIError, ConfigError, NetworkError
 from bot.logging_config import get_logger
-from bot.signing import sign_params
+from bot.signing import build_signed_query_string, sign_params
 
 
 HttpMethod = Literal["GET", "POST", "DELETE", "PUT"]
@@ -103,6 +103,7 @@ class BinanceFuturesClient:
                 url=endpoint,
                 params=request_params,
             )
+
         except httpx.TimeoutException as exc:
             self.logger.error(
                 "Binance API request timed out",
@@ -145,6 +146,111 @@ class BinanceFuturesClient:
             )
             raise NetworkError("Unexpected HTTP error while calling Binance API.") from exc
 
+        return self._handle_response(
+            response=response,
+            method=method,
+            endpoint=endpoint,
+        )
+
+    def signed_form_post(
+        self,
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        """
+        Send a signed POST request as application/x-www-form-urlencoded body.
+
+        This sends the exact same payload string that was used to generate
+        the HMAC signature. Useful for endpoints that are stricter with
+        signed POST handling, such as algo order endpoints.
+        """
+        request_params = dict(params or {})
+        request_params["timestamp"] = self._timestamp_ms()
+        request_params["recvWindow"] = self.recv_window
+
+        signed_body = build_signed_query_string(
+            params=request_params,
+            api_secret=self.api_secret,
+        )
+
+        self.logger.info(
+            "Sending Binance signed form POST request",
+            extra={
+                "extra_data": {
+                    "method": "POST",
+                    "endpoint": endpoint,
+                    "signed": True,
+                    "params": request_params,
+                }
+            },
+        )
+
+        try:
+            response = self._client.post(
+                url=endpoint,
+                content=signed_body,
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            )
+
+        except httpx.TimeoutException as exc:
+            self.logger.error(
+                "Binance signed form POST request timed out",
+                extra={
+                    "extra_data": {
+                        "method": "POST",
+                        "endpoint": endpoint,
+                        "params": request_params,
+                    }
+                },
+                exc_info=True,
+            )
+            raise NetworkError("Binance API request timed out.") from exc
+
+        except httpx.NetworkError as exc:
+            self.logger.error(
+                "Binance signed form POST network error",
+                extra={
+                    "extra_data": {
+                        "method": "POST",
+                        "endpoint": endpoint,
+                        "params": request_params,
+                    }
+                },
+                exc_info=True,
+            )
+            raise NetworkError("Network error while calling Binance API.") from exc
+
+        except httpx.HTTPError as exc:
+            self.logger.error(
+                "Unexpected HTTP error during signed form POST",
+                extra={
+                    "extra_data": {
+                        "method": "POST",
+                        "endpoint": endpoint,
+                        "params": request_params,
+                    }
+                },
+                exc_info=True,
+            )
+            raise NetworkError("Unexpected HTTP error while calling Binance API.") from exc
+
+        return self._handle_response(
+            response=response,
+            method="POST",
+            endpoint=endpoint,
+        )
+
+    def _handle_response(
+        self,
+        response: httpx.Response,
+        method: str,
+        endpoint: str,
+    ) -> Any:
+        """
+        Parse, log, and validate Binance API response.
+        """
         response_data = self._parse_response(response)
 
         self.logger.info(
@@ -161,6 +267,7 @@ class BinanceFuturesClient:
 
         if response.status_code >= 400:
             message = self._extract_error_message(response_data)
+
             self.logger.error(
                 "Binance API returned an error",
                 extra={
@@ -172,6 +279,7 @@ class BinanceFuturesClient:
                     }
                 },
             )
+
             raise BinanceAPIError(
                 message=message,
                 status_code=response.status_code,
