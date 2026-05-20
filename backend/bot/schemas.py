@@ -37,6 +37,11 @@ class WorkingType(str, Enum):
     MARK_PRICE = "MARK_PRICE"
     CONTRACT_PRICE = "CONTRACT_PRICE"
 
+class GridMode(str, Enum):
+    NEUTRAL = "NEUTRAL"
+    BUY_ONLY = "BUY_ONLY"
+    SELL_ONLY = "SELL_ONLY"
+
 
 def normalize_futures_symbol(value: str) -> str:
     value = value.strip().upper()
@@ -310,4 +315,116 @@ class OCOResponseSummary(BaseModel):
     quantity: str
     stop_loss_leg: OrderResponseSummary
     take_profit_leg: OrderResponseSummary
+    raw_response: dict[str, Any]
+
+class TWAPRequest(BaseModel):
+    """
+    Local TWAP strategy request.
+
+    Splits total quantity into multiple child orders over time.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True, use_enum_values=True)
+
+    symbol: str = Field(..., examples=["BTCUSDT"])
+    side: OrderSide
+    total_quantity: Decimal = Field(..., gt=Decimal("0"))
+    slices: int = Field(..., ge=1, le=20)
+    interval_seconds: float = Field(default=1.0, ge=0, le=3600)
+
+    order_type: OrderType = OrderType.MARKET
+    limit_price: Decimal | None = Field(default=None, gt=Decimal("0"))
+
+    time_in_force: TimeInForce = TimeInForce.GTC
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_symbol(cls, value: str) -> str:
+        return normalize_futures_symbol(value)
+
+    @field_validator("total_quantity", "limit_price", mode="before")
+    @classmethod
+    def parse_decimal(cls, value: Any) -> Decimal | None:
+        return parse_positive_decimal_value(value)
+
+    @model_validator(mode="after")
+    def validate_twap_rules(self) -> "TWAPRequest":
+        if self.order_type == OrderType.STOP_LIMIT:
+            raise ValueError("TWAP supports only MARKET or LIMIT child orders.")
+
+        if self.order_type == OrderType.LIMIT and self.limit_price is None:
+            raise ValueError("TWAP LIMIT strategy requires limit_price.")
+
+        if self.order_type == OrderType.MARKET and self.limit_price is not None:
+            raise ValueError("TWAP MARKET strategy should not include limit_price.")
+
+        return self
+
+
+class TWAPResponseSummary(BaseModel):
+    """
+    Clean TWAP strategy response.
+    """
+
+    strategy_id: str
+    symbol: str
+    side: str
+    total_quantity: str
+    slices_requested: int
+    slices_placed: int
+    interval_seconds: float
+    order_summaries: list[OrderResponseSummary]
+    raw_response: dict[str, Any]
+
+
+class GridRequest(BaseModel):
+    """
+    Local Grid strategy request.
+
+    Places limit orders at preset intervals inside a price range.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True, use_enum_values=True)
+
+    symbol: str = Field(..., examples=["BTCUSDT"])
+    lower_price: Decimal = Field(..., gt=Decimal("0"))
+    upper_price: Decimal = Field(..., gt=Decimal("0"))
+    grids: int = Field(..., ge=2, le=20)
+
+    quantity_per_order: Decimal = Field(..., gt=Decimal("0"))
+    mode: GridMode = GridMode.NEUTRAL
+
+    time_in_force: TimeInForce = TimeInForce.GTC
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_symbol(cls, value: str) -> str:
+        return normalize_futures_symbol(value)
+
+    @field_validator("lower_price", "upper_price", "quantity_per_order", mode="before")
+    @classmethod
+    def parse_decimal(cls, value: Any) -> Decimal | None:
+        return parse_positive_decimal_value(value)
+
+    @model_validator(mode="after")
+    def validate_grid_rules(self) -> "GridRequest":
+        if self.upper_price <= self.lower_price:
+            raise ValueError("upper_price must be greater than lower_price.")
+
+        return self
+
+
+class GridResponseSummary(BaseModel):
+    """
+    Clean Grid strategy response.
+    """
+
+    strategy_id: str
+    symbol: str
+    current_price: str
+    lower_price: str
+    upper_price: str
+    grids_requested: int
+    orders_placed: int
+    order_summaries: list[OrderResponseSummary]
     raw_response: dict[str, Any]

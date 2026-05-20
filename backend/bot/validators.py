@@ -11,6 +11,8 @@ from bot.schemas import (
     OCORequest,
     OrderRequest,
     OrderType,
+    GridRequest,
+    TWAPRequest,
 )
 
 
@@ -60,6 +62,25 @@ def validate_oco_request(data: dict[str, Any]) -> OCORequest:
     """
     try:
         return OCORequest.model_validate(data)
+    except PydanticValidationError as exc:
+        raise ValidationError(_format_pydantic_errors(exc)) from exc
+    
+def validate_twap_request(data: dict[str, Any]) -> TWAPRequest:
+    """
+    Validate raw CLI/API/UI TWAP strategy input.
+    """
+    try:
+        return TWAPRequest.model_validate(data)
+    except PydanticValidationError as exc:
+        raise ValidationError(_format_pydantic_errors(exc)) from exc
+
+
+def validate_grid_request(data: dict[str, Any]) -> GridRequest:
+    """
+    Validate raw CLI/API/UI Grid strategy input.
+    """
+    try:
+        return GridRequest.model_validate(data)
     except PydanticValidationError as exc:
         raise ValidationError(_format_pydantic_errors(exc)) from exc
 
